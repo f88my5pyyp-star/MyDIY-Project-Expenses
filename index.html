@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DIY Multi-Project Expense Tracker</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --text: #0f172a;
+      --primary: #2563eb; --border: #e2e8f0; --danger: #ef4444;
+      --success: #16a34a; --subtext: #64748b;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text);
+      max-width: 600px; margin: 0 auto; padding: 16px;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px; margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    h1 { margin: 0 0 12px; font-size: 1.5rem; text-align: center; }
+    
+    /* Global Summary */
+    .grand-total-box {
+      text-align: center; background: #eff6ff; border: 1px solid #bfdbfe;
+    }
+    .grand-total-box h2 { font-size: 2.2rem; margin: 4px 0 0; color: var(--primary); }
+    
+    /* Controls */
+    form { display: flex; flex-direction: column; gap: 10px; }
+    input, button {
+      padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      font-size: 0.95rem; box-sizing: border-box;
+    }
+    .btn {
+      background: var(--primary); color: white; border: none;
+      font-weight: 600; cursor: pointer; text-align: center;
+    }
+    .btn-danger { background: var(--danger); }
+    .btn-small { padding: 6px 10px; font-size: 0.8rem; width: auto; }
+
+    /* Project Card */
+    .project-header {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 2px solid var(--border); padding-bottom: 10px; margin-bottom: 12px;
+    }
+    .project-title { font-weight: 700; font-size: 1.2rem; }
+    .project-total { font-weight: 700; color: var(--success); font-size: 1.1rem; }
+    
+    /* Inline Entry Form */
+    .material-form {
+      display: grid; grid-template-columns: 2fr 1fr auto; gap: 8px; margin-bottom: 12px;
+    }
+    
+    /* Material Items Table/List */
+    .material-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.95rem;
+    }
+    .material-item:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+
+  <h1>🛠️ DIY Multi-Project Tracker</h1>
+
+  <!-- Grand Total across ALL projects -->
+  <div class="card grand-total-box">
+    <span>Overall Tracker Total (All Projects)</span>
+    <h2 id="grand-total">$0.00</h2>
+  </div>
+
+  <!-- Create New Project -->
+  <div class="card">
+    <form id="new-project-form">
+      <div style="display: flex; gap: 8px;">
+        <input type="text" id="project-name" placeholder="New Project Name (e.g. Deck Build)" required style="flex: 1;" />
+        <button type="submit" class="btn" style="width: auto; padding: 0 16px;">Create Project</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Projects List Container -->
+  <div id="projects-container"></div>
+
+  <script>
+    // Load saved data immediately on page load
+    let projects = JSON.parse(localStorage.getItem('diy_multi_projects')) || [];
+
+    // Auto-save function called whenever data changes
+    function saveData() {
+      localStorage.setItem('diy_multi_projects', JSON.stringify(projects));
+      render();
+    }
+
+    function render() {
+      const container = document.getElementById('projects-container');
+      const grandTotalEl = document.getElementById('grand-total');
+      container.innerHTML = '';
+
+      let overallTotal = 0;
+
+      if (projects.length === 0) {
+        container.innerHTML = '<div class="card" style="text-align:center; color:var(--subtext);">No projects added yet. Create one above!</div>';
+      }
+
+      projects.forEach((proj, pIndex) => {
+        let projectTotal = 0;
+        
+        // Calculate total for this individual project
+        proj.materials.forEach(mat => {
+          projectTotal += parseFloat(mat.cost || 0);
+        });
+        
+        overallTotal += projectTotal;
+
+        // Build Project Card HTML
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        let materialsListHtml = '';
+        if (proj.materials.length === 0) {
+          materialsListHtml = '<div style="color:var(--subtext); font-size:0.85rem; padding: 4px 0;">No materials added to this project yet.</div>';
+        } else {
+          proj.materials.forEach((mat, mIndex) => {
+            materialsListHtml += `
+              <div class="material-item">
+                <span>${mat.name}</span>
+                <div>
+                  <span style="font-weight:600; margin-right:8px;">$${parseFloat(mat.cost).toFixed(2)}</span>
+                  <button class="btn btn-danger btn-small" onclick="deleteMaterial(${pIndex}, ${mIndex})">✕</button>
+                </div>
+              </div>
+            `;
+          });
+        }
+
+        card.innerHTML = `
+          <div class="project-header">
+            <div>
+              <div class="project-title">${proj.name}</div>
+              <div class="project-total">Total: $${projectTotal.toFixed(2)}</div>
+            </div>
+            <button class="btn btn-danger btn-small" onclick="deleteProject(${pIndex})">Delete Project</button>
+          </div>
+
+          <form class="material-form" onsubmit="addMaterial(event, ${pIndex})">
+            <input type="text" id="mat-name-${pIndex}" placeholder="Material (e.g. 2x4 Lumber)" required />
+            <input type="number" id="mat-cost-${pIndex}" step="0.01" placeholder="Cost ($)" required />
+            <button type="submit" class="btn">Add</button>
+          </form>
+
+          <div>${materialsListHtml}</div>
+        `;
+
+        container.appendChild(card);
+      });
+
+      grandTotalEl.textContent = `$${overallTotal.toFixed(2)}`;
+    }
+
+    // Add new project
+    document.getElementById('new-project-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('project-name');
+      projects.unshift({
+        id: Date.now(),
+        name: input.value.trim(),
+        materials: []
+      });
+      input.value = '';
+      saveData();
+    });
+
+    // Add material to specific project
+    function addMaterial(e, projectIndex) {
+      e.preventDefault();
+      const nameInput = document.getElementById(`mat-name-${projectIndex}`);
+      const costInput = document.getElementById(`mat-cost-${projectIndex}`);
+
+      projects[projectIndex].materials.push({
+        name: nameInput.value.trim(),
+        cost: costInput.value
+      });
+
+      saveData();
+    }
+
+    // Delete single material
+    function deleteMaterial(projectIndex, materialIndex) {
+      projects[projectIndex].materials.splice(materialIndex, 1);
+      saveData();
+    }
+
+    // Delete whole project
+    function deleteProject(projectIndex) {
+      if (confirm(`Are you sure you want to delete "${projects[projectIndex].name}" and all its expenses?`)) {
+        projects.splice(projectIndex, 1);
+        saveData();
+      }
+    }
+
+    // Initial render when opening app
+    render();
+  </script>
+</body>
+</html>
